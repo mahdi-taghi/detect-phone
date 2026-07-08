@@ -1,3 +1,5 @@
+import math
+
 import mediapipe as mp
 from mediapipe.tasks import python
 from mediapipe.tasks.python import vision
@@ -18,6 +20,7 @@ class GazeDetector:
     LEFT_EYE_OUTER = 33
     RIGHT_EYE_OUTER = 263
     CHIN = 152
+    FOREHEAD = 10
 
     def __init__(self):
         options = vision.FaceLandmarkerOptions(
@@ -27,6 +30,7 @@ class GazeDetector:
             min_face_detection_confidence=config.FACE_DETECTION_CONFIDENCE,
             min_face_presence_confidence=config.FACE_DETECTION_CONFIDENCE,
             min_tracking_confidence=config.FACE_TRACKING_CONFIDENCE,
+            output_facial_transformation_matrixes=True,
         )
         self._landmarker = vision.FaceLandmarker.create_from_options(options)
 
@@ -39,7 +43,9 @@ class GazeDetector:
             return False, False
 
         landmarks = results.face_landmarks[0]
-        head_down = self._is_head_looking_down(landmarks)
+        matrices = results.facial_transformation_matrixes or []
+
+        head_down = self._is_head_looking_down(landmarks, matrices)
         gaze_down = self._is_gaze_looking_down(landmarks)
         looking_down = head_down or gaze_down
         looking_at_phone = self._is_looking_at_phone(
@@ -48,20 +54,39 @@ class GazeDetector:
 
         return looking_down, looking_at_phone
 
-    def _is_head_looking_down(self, landmarks) -> bool:
+    def _is_head_looking_down(self, landmarks, matrices) -> bool:
+        pitch_down = self._pitch_looking_down(matrices)
+        if pitch_down is not None:
+            return pitch_down
+
         nose = landmarks[self.NOSE_TIP]
         left_eye = landmarks[self.LEFT_EYE_OUTER]
         right_eye = landmarks[self.RIGHT_EYE_OUTER]
         chin = landmarks[self.CHIN]
+        forehead = landmarks[self.FOREHEAD]
 
         eye_y = (left_eye.y + right_eye.y) / 2
-        nose_to_eye = nose.y - eye_y
-        nose_to_chin = chin.y - nose.y
-
-        if nose_to_chin <= 0:
+        face_height = chin.y - forehead.y
+        if face_height <= 0:
             return False
 
-        return (nose_to_eye / nose_to_chin) > config.HEAD_DOWN_RATIO_THRESHOLD
+        # وقتی سر پایین می‌آید بینی نسبت به وسط چشم‌ها پایین‌تر می‌شود.
+        nose_offset = (nose.y - eye_y) / face_height
+        return nose_offset > config.HEAD_DOWN_RATIO_THRESHOLD
+
+    @staticmethod
+    def _pitch_looking_down(matrices) -> bool | None:
+        if not matrices:
+            return None
+
+        # ماتریس ۴×۴ تبدیل صورت؛ با تغییر pitch به پایین، عنصر [1][2] منفی می‌شود.
+        matrix = matrices[0]
+        try:
+            pitch = math.degrees(math.asin(max(-1.0, min(1.0, float(matrix[1][2])))))
+        except (IndexError, TypeError, ValueError):
+            return None
+
+        return pitch < -config.HEAD_PITCH_DOWN_THRESHOLD
 
     def _is_gaze_looking_down(self, landmarks) -> bool:
         left_iris_x, left_iris_y = self._iris_center(
@@ -106,30 +131,29 @@ class GazeDetector:
         frame_h: int,
         looking_down: bool,
     ) -> bool:
-        if not phones or not looking_down:
+        if not phones:
             return False
 
         nose = landmarks[self.NOSE_TIP]
-        left_iris_x, left_iris_y = self._iris_center(
-            landmarks, FaceLandmarksConnections.FACE_LANDMARKS_LEFT_IRIS
-        )
-        right_iris_x, right_iris_y = self._iris_center(
-            landmarks, FaceLandmarksConnections.FACE_LANDMARKS_RIGHT_IRIS
-        )
-        gaze_x = (left_iris_x + right_iris_x) / 2
-        gaze_y = (left_iris_y + right_iris_y) / 2
+        left_eye = landmarks[self.LEFT_EYE_OUTER]
+        right_eye = landmarks[self.RIGHT_EYE_OUTER]
+        face_cx = (left_eye.x + right_eye.x) / 2
+        eye_y = (left_eye.y + right_eye.y) / 2
 
         for phone in phones:
             phone_cx = (phone.x1 + phone.x2) / (2 * frame_w)
             phone_cy = (phone.y1 + phone.y2) / (2 * frame_h)
 
-            if phone_cy <= nose.y:
+            # گوشی باید زیر سطح چشم باشد (موقعیت معمول هنگام نگاه کردن).
+            if phone_cy <= eye_y:
                 continue
 
-            horizontal_align = abs(gaze_x - phone_cx) < 0.25
-            vertical_align = gaze_y < nose.y + 0.15
+            horizontal_align = abs(phone_cx - face_cx) < config.PHONE_FACE_HORIZONTAL_THRESHOLD
+            vertical_gap = phone_cy - nose.y
+            phone_in_front = vertical_gap > -0.05
 
-            if horizontal_align and vertical_align:
+            # یا سر/چشم پایین است، یا گوشی جلوی صورت و هم‌تراز افقی است.
+            if horizontal_align and (looking_down or phone_in_front):
                 return True
 
-        return looking_down and bool(phones)
+        return False

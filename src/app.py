@@ -37,10 +37,12 @@ class PhoneMonitorApp:
             phone_in_hand = self._hand_detector.detect_phone_in_hand(rgb_frame, phones)
             self._hand_detector.draw(frame, rgb_frame)
 
-            _, looking_at_phone = self._gaze_detector.analyze(rgb_frame, phones, w, h)
+            looking_down, looking_at_phone = self._gaze_detector.analyze(
+                rgb_frame, phones, w, h
+            )
             result = StatusEvaluator.evaluate(phone_in_hand, looking_at_phone)
 
-            self._draw_hud(frame, result)
+            self._draw_hud(frame, result, looking_down)
 
             cv2.imshow(config.WINDOW_TITLE, frame)
             if cv2.waitKey(1) & 0xFF == ord("q"):
@@ -49,8 +51,8 @@ class PhoneMonitorApp:
         self._cleanup()
 
     @staticmethod
-    def _draw_hud(frame, result) -> None:
-        cv2.rectangle(frame, (0, 0), (500, 90), (0, 0, 0), -1)
+    def _draw_hud(frame, result, looking_down: bool = False) -> None:
+        cv2.rectangle(frame, (0, 0), (520, 110), (0, 0, 0), -1)
         cv2.putText(
             frame,
             f"Status: {result.status.value}",
@@ -71,8 +73,9 @@ class PhoneMonitorApp:
         )
         cv2.putText(
             frame,
-            f"Looking at phone: {'Yes' if result.looking_at_phone else 'No'}",
-            (20, 80),
+            f"Looking down: {'Yes' if looking_down else 'No'} | "
+            f"At phone: {'Yes' if result.looking_at_phone else 'No'}",
+            (20, 85),
             cv2.FONT_HERSHEY_SIMPLEX,
             0.55,
             (255, 255, 255),

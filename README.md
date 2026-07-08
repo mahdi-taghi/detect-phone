@@ -46,8 +46,10 @@ python main.py
 در `config.py`:
 
 - `CAMERA_INDEX` — شماره وب‌کم (۰ یا ۱)
-- `HEAD_DOWN_RATIO_THRESHOLD` — حساسیت تشخیص سر به پایین
+- `HEAD_DOWN_RATIO_THRESHOLD` — حساسیت تشخیص سر به پایین (نسبت هندسی صورت)
+- `HEAD_PITCH_DOWN_THRESHOLD` — حساسیت pitch سر (درجه)
 - `GAZE_DOWN_THRESHOLD` — حساسیت تشخیص نگاه چشم به پایین
+- `PHONE_FACE_HORIZONTAL_THRESHOLD` — حداکثر فاصله افقی صورت و گوشی
 
 ## تکنولوژی‌ها
 

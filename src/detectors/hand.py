@@ -1,10 +1,18 @@
 import mediapipe as mp
+from mediapipe.framework.formats import landmark_pb2
 from mediapipe.tasks import python
 from mediapipe.tasks.python import vision
-from mediapipe.tasks.python.vision import HandLandmarksConnections, drawing_styles, drawing_utils
+from mediapipe.tasks.python.vision import HandLandmarksConnections
 
 import config
 from src.utils.geometry import BoundingBox
+
+drawing_utils = mp.solutions.drawing_utils
+drawing_styles = mp.solutions.drawing_styles
+
+_HAND_CONNECTIONS = [
+    (conn.start, conn.end) for conn in HandLandmarksConnections.HAND_CONNECTIONS
+]
 
 
 class HandDetector:
@@ -46,10 +54,18 @@ class HandDetector:
             return
 
         for hand_landmarks in results.hand_landmarks:
+            landmark_list = landmark_pb2.NormalizedLandmarkList(
+                landmark=[
+                    landmark_pb2.NormalizedLandmark(
+                        x=lm.x, y=lm.y, z=lm.z, visibility=getattr(lm, "visibility", 0.0)
+                    )
+                    for lm in hand_landmarks
+                ]
+            )
             drawing_utils.draw_landmarks(
                 frame,
-                hand_landmarks,
-                HandLandmarksConnections.HAND_CONNECTIONS,
+                landmark_list,
+                _HAND_CONNECTIONS,
                 drawing_styles.get_default_hand_landmarks_style(),
                 drawing_styles.get_default_hand_connections_style(),
             )
