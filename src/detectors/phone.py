@@ -21,14 +21,27 @@ class PhoneDetector:
 
     @staticmethod
     def draw(frame, phones: list[BoundingBox]) -> None:
+        color = (255, 90, 40)
         for phone in phones:
-            cv2.rectangle(frame, (phone.x1, phone.y1), (phone.x2, phone.y2), (255, 0, 0), 2)
+            # قاب گوشی با گوشه‌های برجسته (سبک HUD)
+            x1, y1, x2, y2 = phone.x1, phone.y1, phone.x2, phone.y2
+            cv2.rectangle(frame, (x1, y1), (x2, y2), color, 1, cv2.LINE_AA)
+            corner = max(12, min(x2 - x1, y2 - y1) // 5)
+            for (cx, cy, dx, dy) in (
+                (x1, y1, 1, 1),
+                (x2, y1, -1, 1),
+                (x1, y2, 1, -1),
+                (x2, y2, -1, -1),
+            ):
+                cv2.line(frame, (cx, cy), (cx + dx * corner, cy), color, 2, cv2.LINE_AA)
+                cv2.line(frame, (cx, cy), (cx, cy + dy * corner), color, 2, cv2.LINE_AA)
             cv2.putText(
                 frame,
-                "Phone",
-                (phone.x1, phone.y1 - 10),
+                "PHONE",
+                (x1, max(16, y1 - 8)),
                 cv2.FONT_HERSHEY_SIMPLEX,
                 0.5,
-                (255, 0, 0),
-                2,
+                color,
+                1,
+                cv2.LINE_AA,
             )
