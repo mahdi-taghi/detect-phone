@@ -1,58 +1,45 @@
 # Phone-in-Hand Monitor
 
-سیستم تشخیص استفاده از گوشی موبایل با وب‌کم. سه حالت را تشخیص می‌دهد:
+A local webcam demo that estimates when someone is holding and looking toward a phone. YOLOv8 locates phones, MediaPipe tracks hands and facial landmarks, and OpenCV draws the result on the live frame.
 
-| وضعیت | توضیح |
-|--------|--------|
-| **Working** | گوشی در دست نیست |
-| **Phone in hand** | گوشی در دست است ولی نگاه به آن نیست |
-| **WARNING: Using Phone!** | گوشی در دست است و چشم به آن نگاه می‌کند |
+| On-screen state | What triggered it |
+| --- | --- |
+| No phone in hand | No detected phone box contains a hand landmark. |
+| Phone detected in hand | A hand overlaps a phone, but the gaze rule does not match that phone. |
+| Likely looking at phone | The held phone is below the eyes and horizontally aligned with the face, with a downward head or iris cue. |
 
-## ساختار پروژه
+The demo is designed for one person in view. Overlap is a proxy for holding an object, and the gaze estimate depends on camera angle, lighting and occlusion. It does not measure attention or productivity.
 
-```
-phone-in-hand/
-├── main.py              # نقطه ورود
-├── config.py            # تنظیمات (دوربین، آستانه‌ها)
-├── requirements.txt
-├── src/
-│   ├── app.py           # حلقه اصلی برنامه
-│   ├── detectors/
-│   │   ├── phone.py     # تشخیص گوشی (YOLOv8)
-│   │   ├── hand.py      # تشخیص دست و تماس با گوشی (MediaPipe)
-│   │   └── gaze.py      # تشخیص نگاه به گوشی (Face Mesh + Iris)
-│   ├── logic/
-│   │   └── status.py    # تصمیم‌گیری وضعیت نهایی
-│   └── utils/
-│       └── geometry.py  # BoundingBox و هندسه
-```
+## Run locally
 
-## نصب
+Use Python 3.12, a desktop display and a webcam. In a terminal:
 
 ```bash
-pip install -r requirements.txt
-```
-
-## اجرا
-
-```bash
+git clone https://github.com/mahdi-taghi/detect-phone.git
+cd detect-phone
+python3.12 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt
+python download_models.py
 python main.py
 ```
 
-برای خروج `q` را بزنید.
+On Windows, activate the environment with `.venv\Scripts\activate`. Grant camera access to your terminal if prompted. The default camera is device 0. Use `python main.py --camera 1` to select another device. Press **Q** in the video window to exit.
 
-## تنظیمات
+The setup script downloads three model files from Ultralytics and Google and checks their SHA-256 digests. The application processes frames locally and does not save images or video. Model files are cached in `models/`.
 
-در `config.py`:
+## Try the three states
 
-- `CAMERA_INDEX` — شماره وب‌کم (۰ یا ۱)
-- `HEAD_DOWN_RATIO_THRESHOLD` — حساسیت تشخیص سر به پایین (نسبت هندسی صورت)
-- `HEAD_PITCH_DOWN_THRESHOLD` — حساسیت pitch سر (درجه)
-- `GAZE_DOWN_THRESHOLD` — حساسیت تشخیص نگاه چشم به پایین
-- `PHONE_FACE_HORIZONTAL_THRESHOLD` — حداکثر فاصله افقی صورت و گوشی
+Sit facing the camera with your face and hands in view. Start with the phone out of frame, then hold it below your face while looking forward. Finally, tilt your head and look down at the phone. The overlay shows the hand landmarks, phone box and gaze cues so you can see why the label changed.
 
-## تکنولوژی‌ها
+If the labels are too sensitive for your camera angle, adjust the pitch, iris and alignment thresholds in [config.py](config.py).
 
-- **YOLOv8** — تشخیص گوشی موبایل
-- **MediaPipe Hands** — تشخیص دست و تماس با گوشی
-- **MediaPipe Face Mesh** — تشخیص جهت سر و مردمک چشم
+## Tests
+
+```bash
+python -m unittest discover -s tests -v
+```
+
+These tests use synthetic landmarks and a simulated camera failure. They cover status transitions, phone selection and resource cleanup. They can run without a webcam or downloaded weights.
+
+The phone detector uses [Ultralytics YOLO](https://github.com/ultralytics/ultralytics). Hand and face landmarks come from [MediaPipe](https://github.com/google-ai-edge/mediapipe).

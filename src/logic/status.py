@@ -3,9 +3,10 @@ from enum import Enum
 
 
 class UserStatus(Enum):
-    WORKING = "Working"
+    NO_PHONE = "No phone in hand"
+    WORKING = NO_PHONE  # Compatibility with the original status name.
     PHONE_IN_HAND = "Phone in hand"
-    USING_PHONE = "WARNING: Using Phone!"
+    USING_PHONE = "Likely looking at phone"
 
 
 @dataclass
@@ -36,7 +37,7 @@ class StatusEvaluator:
             )
 
         return StatusResult(
-            status=UserStatus.WORKING,
+            status=UserStatus.NO_PHONE,
             color=(0, 255, 0),
             phone_in_hand=False,
             looking_at_phone=False,

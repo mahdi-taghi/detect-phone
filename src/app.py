@@ -1,3 +1,5 @@
+from contextlib import ExitStack
+from pathlib import Path
 import time
 
 import cv2
@@ -12,26 +14,33 @@ from src.utils.drawing import draw_chip, draw_dashed_line, draw_panel, put_text
 
 class PhoneMonitorApp:
     def __init__(self):
-        self._cap = cv2.VideoCapture(config.CAMERA_INDEX)
-        self._phone_detector = PhoneDetector()
-        self._hand_detector = HandDetector()
-        self._gaze_detector = GazeDetector()
-        self._prev_time = time.perf_counter()
         self._fps = 0.0
 
-    def run(self) -> None:
-        if not self._cap.isOpened():
-            raise RuntimeError(
-                f"Cannot open camera index {config.CAMERA_INDEX}. "
-                "Check CAMERA_INDEX in config.py and grant camera permission."
-            )
+    def run(self, camera_index: int = config.CAMERA_INDEX) -> None:
+        for model in (config.YOLO_MODEL, config.HAND_MODEL, config.FACE_MODEL):
+            if not Path(model).is_file():
+                raise FileNotFoundError(f"Missing {Path(model).name}. Run python download_models.py first.")
 
-        print("Monitor started. Press 'q' to quit.")
+        with ExitStack() as resources:
+            self._cap = cv2.VideoCapture(camera_index)
+            resources.callback(self._cap.release)
+            if not self._cap.isOpened():
+                raise RuntimeError(f"Cannot open camera {camera_index}. Check camera access or try --camera 1.")
+            resources.callback(cv2.destroyAllWindows)
+            self._phone_detector = PhoneDetector()
+            self._hand_detector = HandDetector()
+            resources.callback(self._hand_detector.close)
+            self._gaze_detector = GazeDetector()
+            resources.callback(self._gaze_detector.close)
+            self._prev_time = time.perf_counter()
+            print("Monitor started. Press Q to quit.")
+            self._run_frames()
 
+    def _run_frames(self) -> None:
         while self._cap.isOpened():
             ret, frame = self._cap.read()
             if not ret:
-                break
+                raise RuntimeError("Camera stopped delivering frames.")
 
             rgb_frame = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
             h, w, _ = frame.shape
@@ -39,18 +48,18 @@ class PhoneMonitorApp:
             phones = self._phone_detector.detect(frame)
             PhoneDetector.draw(frame, phones)
 
-            phone_in_hand = self._hand_detector.detect_phone_in_hand(rgb_frame, phones)
-            self._hand_detector.draw(frame, rgb_frame)
+            held_phones = self._hand_detector.held_phones(rgb_frame, phones)
+            self._hand_detector.draw(frame)
 
-            gaze = self._gaze_detector.analyze(rgb_frame, phones, w, h)
-            result = StatusEvaluator.evaluate(phone_in_hand, gaze.looking_at_phone)
+            gaze = self._gaze_detector.analyze(rgb_frame, held_phones, w, h)
+            result = StatusEvaluator.evaluate(bool(held_phones), gaze.looking_at_phone)
 
             # ماسک صورت — رنگ بر اساس وضعیت
             self._gaze_detector.draw(frame, gaze.landmarks, status_color=result.color)
 
             # خط نگاه از چشم به گوشی (وقتی at phone)
-            if gaze.looking_at_phone and gaze.landmarks and phones:
-                self._draw_gaze_ray(frame, gaze.landmarks, phones[0], w, h, result.color)
+            if gaze.target is not None and gaze.landmarks:
+                self._draw_gaze_ray(frame, gaze.landmarks, gaze.target, w, h, result.color)
 
             self._update_fps()
             self._draw_hud(frame, result, gaze)
@@ -58,8 +67,6 @@ class PhoneMonitorApp:
             cv2.imshow(config.WINDOW_TITLE, frame)
             if cv2.waitKey(1) & 0xFF == ord("q"):
                 break
-
-        self._cleanup()
 
     def _update_fps(self) -> None:
         now = time.perf_counter()
@@ -95,11 +102,11 @@ class PhoneMonitorApp:
 
         # بنر وضعیت
         if result.status == UserStatus.USING_PHONE:
-            status_label = "ALERT: USING PHONE"
+            status_label = "LIKELY LOOKING AT PHONE"
         elif result.status == UserStatus.PHONE_IN_HAND:
             status_label = "PHONE DETECTED IN HAND"
         else:
-            status_label = "STATUS: WORKING"
+            status_label = "NO PHONE IN HAND"
 
         put_text(frame, status_label, (28, 72), result.color, 0.72, 2)
 
@@ -143,7 +150,3 @@ class PhoneMonitorApp:
         # FPS گوشه پایین
         put_text(frame, f"{self._fps:.0f} FPS", (w - 90, h - 18), (160, 170, 185), 0.5, 1)
         put_text(frame, "Press Q to quit", (16, h - 18), (120, 130, 145), 0.45, 1)
-
-    def _cleanup(self) -> None:
-        self._cap.release()
-        cv2.destroyAllWindows()

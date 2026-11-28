@@ -29,40 +29,18 @@ class HandDetector:
         self._landmarker = vision.HandLandmarker.create_from_options(options)
         self._last_landmarks = None
 
-    def detect_phone_in_hand(self, rgb_frame, phones: list[BoundingBox]) -> bool:
-        self._last_landmarks = None
-        if not phones:
-            # هنوز landmarkها را برای رسم ذخیره می‌کنیم
-            mp_image = mp.Image(image_format=mp.ImageFormat.SRGB, data=rgb_frame)
-            results = self._landmarker.detect(mp_image)
-            self._last_landmarks = results.hand_landmarks or None
-            return False
+    def close(self):
+        self._landmarker.close()
 
+    def held_phones(self, rgb_frame, phones: list[BoundingBox]) -> list[BoundingBox]:
         mp_image = mp.Image(image_format=mp.ImageFormat.SRGB, data=rgb_frame)
-        results = self._landmarker.detect(mp_image)
-        if not results.hand_landmarks:
-            return False
+        self._last_landmarks = self._landmarker.detect(mp_image).hand_landmarks
+        h, w = rgb_frame.shape[:2]
+        points = [(int(p.x * w), int(p.y * h)) for hand in self._last_landmarks for p in hand]
+        return [phone for phone in phones if any(phone.contains(x, y) for x, y in points)]
 
-        self._last_landmarks = results.hand_landmarks
-        h, w, _ = rgb_frame.shape
-
-        for hand_landmarks in results.hand_landmarks:
-            for point in hand_landmarks:
-                px, py = int(point.x * w), int(point.y * h)
-                for phone in phones:
-                    if phone.contains(px, py):
-                        return True
-
-        return False
-
-    def draw(self, frame, rgb_frame=None) -> None:
-        """رسم اسکلت دست از آخرین تشخیص (بدون inference دوباره)."""
+    def draw(self, frame) -> None:
         landmarks_list = self._last_landmarks
-        if landmarks_list is None and rgb_frame is not None:
-            mp_image = mp.Image(image_format=mp.ImageFormat.SRGB, data=rgb_frame)
-            results = self._landmarker.detect(mp_image)
-            landmarks_list = results.hand_landmarks or None
-
         if not landmarks_list:
             return
 

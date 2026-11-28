@@ -19,10 +19,14 @@ from src.utils.geometry import BoundingBox
 @dataclass
 class GazeAnalysis:
     looking_down: bool = False
-    looking_at_phone: bool = False
+    target: BoundingBox | None = None
     landmarks: object | None = None
     pitch_deg: float | None = None
     iris_ratio: float | None = None
+
+    @property
+    def looking_at_phone(self) -> bool:
+        return self.target is not None
 
 
 class GazeDetector:
@@ -58,6 +62,9 @@ class GazeDetector:
         )
         self._landmarker = vision.FaceLandmarker.create_from_options(options)
 
+    def close(self):
+        self._landmarker.close()
+
     def analyze(
         self, rgb_frame, phones: list[BoundingBox], frame_w: int, frame_h: int
     ) -> GazeAnalysis:
@@ -75,13 +82,13 @@ class GazeDetector:
         head_down = self._is_head_looking_down(landmarks, matrices)
         gaze_down = iris_ratio > config.GAZE_DOWN_THRESHOLD if iris_ratio is not None else False
         looking_down = head_down or gaze_down
-        looking_at_phone = self._is_looking_at_phone(
+        target = self._gaze_target(
             landmarks, phones, frame_w, frame_h, looking_down
         )
 
         return GazeAnalysis(
             looking_down=looking_down,
-            looking_at_phone=looking_at_phone,
+            target=target,
             landmarks=landmarks,
             pitch_deg=pitch_deg,
             iris_ratio=iris_ratio,
@@ -353,16 +360,16 @@ class GazeDetector:
             return 0.5
         return (iris_y - eye_top_y) / eye_height
 
-    def _is_looking_at_phone(
+    def _gaze_target(
         self,
         landmarks,
         phones: list[BoundingBox],
         frame_w: int,
         frame_h: int,
         looking_down: bool,
-    ) -> bool:
-        if not phones:
-            return False
+    ) -> BoundingBox | None:
+        if not phones or not looking_down:
+            return None
 
         nose = landmarks[self.NOSE_TIP]
         left_eye = landmarks[self.LEFT_EYE_OUTER]
@@ -381,7 +388,7 @@ class GazeDetector:
             vertical_gap = phone_cy - nose.y
             phone_in_front = vertical_gap > -0.05
 
-            if horizontal_align and (looking_down or phone_in_front):
-                return True
+            if horizontal_align and phone_in_front:
+                return phone
 
-        return False
+        return None

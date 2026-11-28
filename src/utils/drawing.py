@@ -1,4 +1,4 @@
-"""??????? ???? ???? ???? ?????? ? HUD ?????."""
+"""Drawing helpers for the webcam overlay."""
 
 from __future__ import annotations
 
@@ -118,7 +118,7 @@ def draw_chip(
     inactive_color: tuple[int, int, int] = (70, 75, 85),
     text_scale: float = 0.48,
 ) -> int:
-    """??? ?? chip ?????? ??? ??????? ?? ???????????."""
+    """Draw a status indicator and return its width."""
     font = cv2.FONT_HERSHEY_SIMPLEX
     (tw, th), _ = cv2.getTextSize(label, font, text_scale, 1)
     pad_x, pad_y = 10, 7
@@ -130,7 +130,6 @@ def draw_chip(
     cv2.addWeighted(overlay, 0.85 if active else 0.45, frame, 0.15 if active else 0.55, 0, frame)
     cv2.rectangle(frame, (x, y), (x + chip_w, y + chip_h), color, 1, cv2.LINE_AA)
 
-    # ???? ?????
     cv2.circle(frame, (x + 10, y + chip_h // 2), 4, (255, 255, 255) if active else (160, 160, 160), -1, cv2.LINE_AA)
 
     text_color = (255, 255, 255) if active else (190, 195, 205)
